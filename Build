@@ -1,3 +1,0 @@
-git clone --recursive https://github.com/theos/theos.git ~/theos
-export THEOS=~/theos
-make package FINALPACKAGE=1
