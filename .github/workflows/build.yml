@@ -1,0 +1,42 @@
+name: build
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          brew install ldid
+
+      - name: Stockfish
+        run: |
+          git clone --depth 1 https://github.com/official-stockfish/Stockfish /tmp/sf
+          cd /tmp/sf/src
+          make -j4 build ARCH=apple-silicon COMP=gcc \
+            CXX="$(xcrun --sdk iphoneos --find clang++) -arch arm64 -miphoneos-version-min=15.0"
+          ldid -S stockfish
+          cd /tmp
+          xxd -i sf/src/stockfish > $GITHUB_WORKSPACE/stockfish_blob.h
+          sed -i '' 's/sf_src_stockfish/stockfish_blob/g' $GITHUB_WORKSPACE/stockfish_blob.h
+          wc -c sf/src/stockfish
+
+      - name: Build
+        run: make FINALPACKAGE=1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CCAssist-dylib
+          path: .theos/obj/CCAssist.dylib
