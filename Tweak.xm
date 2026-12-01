@@ -175,7 +175,8 @@ static void CCInstallHooks(void) {
     Method m = class_getClassMethod([NSJSONSerialization class],
                   @selector(JSONObjectWithData:options:error:));
     if (m) {
-        origJSON = (void *)method_getImplementation(m);
+        origJSON = (id (*)(id, SEL, NSData *, NSJSONReadingOptions, NSError **))
+                   method_getImplementation(m);
         method_setImplementation(m, (IMP)replJSON);
     }
 
@@ -184,7 +185,8 @@ static void CCInstallHooks(void) {
         Method w = class_getInstanceMethod(ws,
                     @selector(receiveMessageWithCompletionHandler:));
         if (w) {
-            origWS = (void *)method_getImplementation(w);
+            origWS = (void (*)(id, SEL, void (^)(NSURLSessionWebSocketMessage *, NSError *)))
+                     method_getImplementation(w);
             method_setImplementation(w, (IMP)replWS);
         }
     }
