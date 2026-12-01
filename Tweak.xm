@@ -2,10 +2,12 @@
 #import "CCBoard.h"
 #import "CCEngine.h"
 #import "CCOverlay.h"
+#import "CCHuman.h"
 #import "CCHUD.h"
 #import <objc/runtime.h>
 
 static CCAssistManager *gMgr;
+static dispatch_source_t gScanTimer;
 
 @implementation CCAssistManager
 
@@ -38,23 +40,26 @@ static CCAssistManager *gMgr;
 
 - (void)startScanLoop {
     __weak typeof(self) weakSelf = self;
-    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+    gScanTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
         dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
-    dispatch_source_set_timer(t, DISPATCH_TIME_NOW, 400ull * NSEC_PER_MSEC, 120ull * NSEC_PER_MSEC);
-    dispatch_source_set_event_handler(t, ^{
+    dispatch_source_set_timer(gScanTimer, DISPATCH_TIME_NOW,
+                              400ull * NSEC_PER_MSEC, 120ull * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(gScanTimer, ^{
+        CCAssistManager *s = weakSelf;
+        if (!s) return;
         CCBoard *b = [CCBoard locateBoard];
-        if (!b) { weakSelf.board = nil; return; }
-        if (weakSelf.board.boardView == b.boardView) { [weakSelf.board refresh]; }
+        if (!b) { s.board = nil; return; }
+        if (s.board.boardView == b.boardView) { [s.board refresh]; }
         else {
-            weakSelf.board = b;
+            s.board = b;
             [b calibrate];
             dispatch_async(dispatch_get_main_queue(), ^{
-                [weakSelf.overlay attachToBoard:b];
+                [s.overlay attachToBoard:b];
             });
         }
-        if (weakSelf.enabled) [weakSelf recompute];
+        if (s.enabled) [s recompute];
     });
-    dispatch_resume(t);
+    dispatch_resume(gScanTimer);
 }
 
 - (void)toggleEnabled {
@@ -78,14 +83,11 @@ static CCAssistManager *gMgr;
         CCAssistManager *s = weakSelf;
         if (!s.enabled || s.board != b) return;
 
-        NSArray *shown = moves;
         if (s.humanMode) {
-            shown = [CCHuman humanizeMoves:moves rating:s.targetRating];
+            NSArray *shown = [CCHuman humanizeMoves:moves rating:s.targetRating];
             NSTimeInterval d = [CCHuman thinkTimeForRating:s.targetRating
-                                                 moves:moves
-                                                 scale:s.delayScale];
-            // show nothing for the first part of the "thinking" time,
-            // so you can't react faster than a human would
+                                                    moves:moves
+                                                    scale:s.delayScale];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(d * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
                 if (s.enabled && s.board == b) [s.overlay renderMoves:shown onBoard:b];
@@ -93,23 +95,21 @@ static CCAssistManager *gMgr;
             return;
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            [s.overlay renderMoves:shown onBoard:b];
+            [s.overlay renderMoves:moves onBoard:b];
         });
     }];
 }
 @end
 
-// ---------------------------------------------------------------------------
-// FEN sniffer: catches positions the app itself receives, which is the only
-// reliable source for side-to-move / castling / ep.
-// ---------------------------------------------------------------------------
+#pragma mark - FEN sniffer
+
 static NSString *CCExtractFEN(id obj, int depth) {
     if (depth > 8 || !obj) return nil;
     if ([obj isKindOfClass:[NSDictionary class]]) {
         for (NSString *k in (NSDictionary *)obj) {
-            if ([k isKindOfClass:[NSString class]] &&
-                ([k caseInsensitiveCompare:@"fen"] == NSOrderedSame ||
-                 [k caseInsensitiveCompare:@"position"] == NSOrderedSame)) {
+            if (![k isKindOfClass:[NSString class]]) continue;
+            if ([k caseInsensitiveCompare:@"fen"] == NSOrderedSame ||
+                [k caseInsensitiveCompare:@"position"] == NSOrderedSame) {
                 id v = ((NSDictionary *)obj)[k];
                 if ([v isKindOfClass:[NSString class]] &&
                     [(NSString *)v componentsSeparatedByString:@"/"].count >= 8)
@@ -125,50 +125,75 @@ static NSString *CCExtractFEN(id obj, int depth) {
         }
     } else if ([obj isKindOfClass:[NSString class]]) {
         NSString *s = obj;
-        if ([s rangeOfString:@"fen"].location != NSNotFound && [s containsString:@"/"]) {
+        if ([s containsString:@"\"fen\""] && [s containsString:@"/"]) {
             NSRange r = [s rangeOfString:@"\"fen\""];
-            if (r.location != NSNotFound) {
-                NSRange colon = [s rangeOfString:@":" options:0 range:
-                    NSMakeRange(r.location, s.length - r.location)];
-                NSRange q1 = [s rangeOfString:@"\"" options:0 range:
-                    NSMakeRange(colon.location + 1, s.length - colon.location - 1)];
-                NSRange q2 = [s rangeOfString:@"\"" options:0 range:
-                    NSMakeRange(q1.location + 1, s.length - q1.location - 1)];
-                if (q1.location != NSNotFound && q2.location != NSNotFound)
-                    return [s substringWithRange:
-                        NSMakeRange(q1.location + 1, q2.location - q1.location - 1)];
-            }
+            NSRange colon = [s rangeOfString:@":" options:0
+                                       range:NSMakeRange(r.location, s.length - r.location)];
+            if (colon.location == NSNotFound) return nil;
+            NSRange q1 = [s rangeOfString:@"\"" options:0
+                                   range:NSMakeRange(colon.location + 1,
+                                                     s.length - colon.location - 1)];
+            if (q1.location == NSNotFound) return nil;
+            NSRange q2 = [s rangeOfString:@"\"" options:0
+                                   range:NSMakeRange(q1.location + 1,
+                                                     s.length - q1.location - 1)];
+            if (q2.location == NSNotFound) return nil;
+            return [s substringWithRange:NSMakeRange(q1.location + 1,
+                                                     q2.location - q1.location - 1)];
         }
     }
     return nil;
 }
 
-%hook NSJSONSerialization
-+ (id)JSONObjectWithData:(NSData *)data options:(NSJSONReadingOptions)o error:(NSError **)e {
-    id r = %orig;
-    NSString *fen = CCExtractFEN(r, 0);
-    if (fen) {
-        CCAssistManager *m = [CCAssistManager shared];
-        m.snifferFENValid = YES;
-        [m.board ingestSniffedFEN:fen];
-    }
+static void CCFeedFEN(NSString *fen) {
+    if (!fen) return;
+    CCAssistManager *m = [CCAssistManager shared];
+    m.snifferFENValid = YES;
+    [m.board ingestSniffedFEN:fen];
+}
+
+static id (*origJSON)(id, SEL, NSData *, NSJSONReadingOptions, NSError **);
+
+static id replJSON(id self, SEL _cmd, NSData *data, NSJSONReadingOptions o, NSError **e) {
+    id r = origJSON(self, _cmd, data, o, e);
+    CCFeedFEN(CCExtractFEN(r, 0));
     return r;
 }
-%end
 
-%hook NSURLSessionWebSocketTask
-- (void)receiveMessageWithCompletionHandler:(void (^)(NSURLSessionWebSocketMessage *, NSError *))h {
-    %orig(^(NSURLSessionWebSocketMessage *msg, NSError *err) {
-        if (msg.type == NSURLSessionWebSocketMessageTypeString) {
-            NSString *fen = CCExtractFEN(msg.string, 0);
-            if (fen) [[CCAssistManager shared].board ingestSniffedFEN:fen];
-        }
-        if (h) h(msg, err);
+static void (*origWS)(id, SEL, void (^)(NSURLSessionWebSocketMessage *, NSError *));
+
+static void replWS(id self, SEL _cmd, void (^h)(NSURLSessionWebSocketMessage *, NSError *)) {
+    void (^copy)(NSURLSessionWebSocketMessage *, NSError *) = [h copy];
+    origWS(self, _cmd, ^(NSURLSessionWebSocketMessage *msg, NSError *err) {
+        if (msg.type == NSURLSessionWebSocketMessageTypeString)
+            CCFeedFEN(CCExtractFEN(msg.string, 0));
+        if (copy) copy(msg, err);
     });
 }
-%end
 
-%ctor {
-    gMgr = [CCAssistManager shared];
-    [gMgr boot];
+static void CCInstallHooks(void) {
+    Method m = class_getClassMethod([NSJSONSerialization class],
+                  @selector(JSONObjectWithData:options:error:));
+    if (m) {
+        origJSON = (void *)method_getImplementation(m);
+        method_setImplementation(m, (IMP)replJSON);
+    }
+
+    Class ws = NSClassFromString(@"NSURLSessionWebSocketTask");
+    if (ws) {
+        Method w = class_getInstanceMethod(ws,
+                    @selector(receiveMessageWithCompletionHandler:));
+        if (w) {
+            origWS = (void *)method_getImplementation(w);
+            method_setImplementation(w, (IMP)replWS);
+        }
+    }
+}
+
+__attribute__((constructor)) static void ccInit(void) {
+    @autoreleasepool {
+        CCInstallHooks();
+        gMgr = [CCAssistManager shared];
+        [gMgr boot];
+    }
 }
