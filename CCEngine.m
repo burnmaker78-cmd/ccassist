@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 extern char **environ;
 
 @implementation CCMoveEval
@@ -106,7 +107,7 @@ extern char **environ;
             }
             if ([t isEqualToString:@"pv"]) {
                 for (NSUInteger j = i + 1; j < toks.count; j++)
-                    if (toks[j].length >= 4) [pv addObject:toks[j]];
+                    if (((NSString *)toks[j]).length >= 4) [pv addObject:toks[j]];
                 break;
             }
         }
