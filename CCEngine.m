@@ -2,6 +2,7 @@
 #import "stockfish_blob.h"
 #include <spawn.h>
 #include <unistd.h>
+#include <signal.h>
 #include <fcntl.h>
 extern char **environ;
 
@@ -99,7 +100,9 @@ extern char **environ;
             NSString *t = toks[i];
             if ([t isEqualToString:@"cp"] && i + 1 < toks.count) ev.cp = [toks[i+1] intValue];
             if ([t isEqualToString:@"mate"] && i + 1 < toks.count) {
-                ev.isMate = YES; ev.mateIn = [toks[i+1] intValue];
+                ev.isMate = YES;
+                ev.mateIn = [toks[i+1] intValue];
+                ev.cp = ev.mateIn > 0 ? (100000 - ev.mateIn) : (-100000 - ev.mateIn);
             }
             if ([t isEqualToString:@"pv"]) {
                 for (NSUInteger j = i + 1; j < toks.count; j++)
