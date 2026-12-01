@@ -1,0 +1,9 @@
+Package: com.venice.ccassist
+Name: CCAssist
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Board overlay + engine with human-move mode
+Maintainer: you
+Author: you
+Section: Tweaks
+Depends: mobilesubstrate
