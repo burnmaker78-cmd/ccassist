@@ -25,12 +25,13 @@ jobs:
       - name: Stockfish
         run: |
           set -e
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          CXXBIN=$(xcrun --sdk iphoneos --find clang++)
           git clone --depth 1 https://github.com/official-stockfish/Stockfish /tmp/sf
           cd /tmp/sf/src
-          make -j4 build ARCH=apple-silicon COMP=gcc \
-            CXX="$(xcrun --sdk iphoneos --find clang++) -arch arm64 -miphoneos-version-min=15.0" \
-            || make -j4 build ARCH=apple-silicon COMP=clang \
-            CXX="$(xcrun --sdk iphoneos --find clang++) -arch arm64 -miphoneos-version-min=15.0"
+          make -j4 build ARCH=apple-silicon COMP=clang \
+            CXX="$CXXBIN -arch arm64 -isysroot $SDK -miphoneos-version-min=15.0"
+          file stockfish
           ldid -S stockfish
           cd /tmp
           xxd -i sf/src/stockfish > $GITHUB_WORKSPACE/stockfish_blob.h
@@ -43,4 +44,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: CCAssist-dylib
-          path: .theos/obj/**/
+          path: .theos/obj/**/CCAssist.dylib
+          if-no-files-found: error
