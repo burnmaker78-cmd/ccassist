@@ -8,7 +8,5 @@ TWEAK_NAME = CCAssist
 CCAssist_FILES = Tweak.xm CCEngine.m CCBoard.m CCOverlay.m CCHuman.m CCHUD.m CCHide.m
 CCAssist_CFLAGS = -fobjc-arc
 CCAssist_FRAMEWORKS = UIKit CoreGraphics QuartzCore Foundation
-CCAssist_LIBRARIES = substrate
-CCAssist_LOGOSFLAGS = -c warn
 
 include $(THEOS_MAKE_PATH)/tweak.mk
