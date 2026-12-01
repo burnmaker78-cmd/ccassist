@@ -29,7 +29,14 @@
         [self addSubview:_main];
 
         [self buildPanel];
-        [UIApplication.sharedApplication.keyWindow addSubview:self];
+        UIWindow *win = nil;
+        for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+            if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+            for (UIWindow *w in ((UIWindowScene *)sc).windows)
+                if (w.isKeyWindow) { win = w; break; }
+            if (win) break;
+        }
+        [win addSubview:self];
 
         UILongPressGestureRecognizer *lp =
             [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(showPanel)];
