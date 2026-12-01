@@ -1,5 +1,0 @@
-git clone https://github.com/official-stockfish/Stockfish
-cd Stockfish/src
-make -j8 build ARCH=apple-silicon COMP=gcc \
-  CXX="$(xcrun --sdk iphoneos --find clang++) -arch arm64 -miphoneos-version-min=15.0"
-mv stockfish ../../ccassist/Resources/stockfish
