@@ -40,6 +40,7 @@
             ? [UIColor colorWithRed:0.20 green:0.75 blue:0.35 alpha:alpha]
             : [UIColor colorWithRed:0.25 green:0.55 blue:0.95 alpha:alpha];
 
+        if (m.uci.length < 4) { i++; continue; }
         int f1 = m.uci.characterAtIndex(0) - 'a';
         int r1 = m.uci.characterAtIndex(1) - '1';
         int f2 = m.uci.characterAtIndex(2) - 'a';
