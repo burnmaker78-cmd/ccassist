@@ -10,8 +10,13 @@
 #pragma mark - discovery
 
 + (instancetype)locateBoard {
-    UIWindow *win = UIApplication.sharedApplication.keyWindow;
-    if (!win) win = UIApplication.sharedApplication.windows.firstObject;
+    UIWindow *win = nil;
+    for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) {
+        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *w in ((UIWindowScene *)sc).windows)
+            if (w.isKeyWindow) { win = w; break; }
+        if (win) break;
+    }
     UIView *found = [self search:win depth:0];
     if (!found) return nil;
     CCBoard *b = [CCBoard new];
@@ -101,8 +106,8 @@
     if (v.accessibilityIdentifier) [hints appendString:v.accessibilityIdentifier];
     if ([v isKindOfClass:[UIImageView class]]) {
         UIImageView *iv = (UIImageView *)v;
-        if (iv.image.accessibilityIdentifier) [hints appendString:iv.image.accessibilityIdentifier];
-        if (iv.image.name) [hints appendString:iv.image.name];
+        if (iv.image.accessibilityIdentifier)
+            [hints appendString:iv.image.accessibilityIdentifier];
     }
     unsigned int c = 0;
     Class cls = object_getClass(v);
